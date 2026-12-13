@@ -1,0 +1,60 @@
+# Schema migration runs before every install and upgrade, so new pods never see an old schema.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels:
+    {{- include "incident-desk.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "incident-desk.image" . }}
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.database.secretName }}
+          securityContext:
+            {{- include "incident-desk.securityContext" . | nindent 12 }}
+{{- if .Values.opensearch.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-os-bootstrap
+  labels:
+    {{- include "incident-desk.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: os-bootstrap
+          image: {{ include "incident-desk.image" . }}
+          command: ["python", "-m", "app.os_bootstrap"]
+          env:
+            - name: OS_ENDPOINT
+              value: {{ required "opensearch.endpoint is required" .Values.opensearch.endpoint | quote }}
+            - name: FLUENTBIT_ROLE_ARN
+              value: {{ required "opensearch.fluentbitRoleArn is required" .Values.opensearch.fluentbitRoleArn | quote }}
+            - name: LOG_RETENTION_DAYS
+              value: {{ .Values.opensearch.retentionDays | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.opensearch.secretName }}
+          securityContext:
+            {{- include "incident-desk.securityContext" . | nindent 12 }}
+{{- end }}

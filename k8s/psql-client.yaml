@@ -1,0 +1,40 @@
+# A throwaway PostgreSQL client inside the cluster. RDS is in private subnets and only
+# accepts connections from the node and ops-host security groups, so psql runs from here.
+#
+#   kubectl apply -f k8s/psql-client.yaml
+#   kubectl -n app exec -it psql -- psql
+#   kubectl delete -f k8s/psql-client.yaml
+#
+# Connection settings come from the same Secret the API uses, so no password is typed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: psql
+  namespace: app
+  labels:
+    app.kubernetes.io/name: psql-client
+spec:
+  restartPolicy: Never
+  containers:
+    - name: psql
+      image: postgres:18-alpine
+      command: ["sleep", "infinity"]
+      env:
+        - name: PGHOST
+          valueFrom: { secretKeyRef: { name: incident-desk-db, key: DB_HOST } }
+        - name: PGDATABASE
+          valueFrom: { secretKeyRef: { name: incident-desk-db, key: DB_NAME } }
+        - name: PGUSER
+          valueFrom: { secretKeyRef: { name: incident-desk-db, key: DB_USER } }
+        - name: PGPASSWORD
+          valueFrom: { secretKeyRef: { name: incident-desk-db, key: DB_PASSWORD } }
+        - name: PGSSLMODE
+          value: require
+        - name: PAGER
+          value: cat
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: ["ALL"] }

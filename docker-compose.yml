@@ -1,0 +1,33 @@
+# Local development only. Needs no AWS resources.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: incident_app
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: incidents
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U incident_app -d incidents"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: ./app
+    command: ["alembic", "upgrade", "head"]
+    environment: &db_env
+      DB_HOST: db
+      DB_NAME: incidents
+      DB_USER: incident_app
+      DB_PASSWORD: localdev
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./app
+    environment: *db_env
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully

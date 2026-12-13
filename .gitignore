@@ -1,0 +1,16 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.db
+.env
+up.log
+.shots/
+scripts/config.env
+tools/screenshots/captures/
+*.log
+.shots/

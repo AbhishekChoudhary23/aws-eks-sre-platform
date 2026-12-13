@@ -1,0 +1,52 @@
+# Values for the fluent/fluent-bit chart. scripts/up.sh adds the IAM role annotation
+# and the OS_HOST and AWS_REGION environment variables.
+serviceAccount:
+  create: true
+  name: fluent-bit
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+tolerations:
+  - operator: Exists
+
+config:
+  inputs: |
+    [INPUT]
+        Name              tail
+        Path              /var/log/containers/*.log
+        Exclude_Path      /var/log/containers/fluent-bit-*.log
+        multiline.parser  docker, cri
+        Tag               kube.*
+        Mem_Buf_Limit     10MB
+        Skip_Long_Lines   On
+
+  filters: |
+    [FILTER]
+        Name                kubernetes
+        Match               kube.*
+        Merge_Log           On
+        Merge_Log_Key       app
+        Keep_Log            Off
+        K8S-Logging.Parser  On
+        K8S-Logging.Exclude On
+
+  outputs: |
+    [OUTPUT]
+        Name                opensearch
+        Match               kube.*
+        Host                ${OS_HOST}
+        Port                443
+        TLS                 On
+        AWS_Auth            On
+        AWS_Region          ${AWS_REGION}
+        Logstash_Format     On
+        Logstash_Prefix     logs
+        Suppress_Type_Name  On
+        Replace_Dots        On
+        Trace_Error         On
+        Retry_Limit         5

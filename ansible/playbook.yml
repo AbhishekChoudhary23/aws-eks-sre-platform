@@ -1,0 +1,101 @@
+# Configures the ops host over AWS Systems Manager. No SSH key or open port is needed.
+# Required extra vars: ssm_bucket, cluster_name, region.
+- name: Configure ops host
+  hosts: ops
+  gather_facts: true
+  become: true
+
+  vars:
+    ansible_connection: amazon.aws.aws_ssm
+    ansible_aws_ssm_region: "{{ region }}"
+    ansible_aws_ssm_bucket_name: "{{ ssm_bucket }}"
+    ansible_aws_ssm_s3_addressing_style: virtual
+    kubectl_version: v1.37.0
+    ops_user: ec2-user
+
+  tasks:
+    - name: Install base packages
+      ansible.builtin.dnf:
+        name:
+          - docker
+          - git
+          - jq
+          - tar
+          - postgresql17
+        state: present
+
+    - name: Enable and start Docker
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Allow the ops user to run Docker
+      ansible.builtin.user:
+        name: "{{ ops_user }}"
+        groups: docker
+        append: true
+
+    - name: Install kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Check whether Helm is installed
+      ansible.builtin.stat:
+        path: /usr/local/bin/helm
+      register: helm_binary
+
+    - name: Download the Helm installer
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4
+        dest: /tmp/get-helm.sh
+        mode: "0755"
+      when: not helm_binary.stat.exists
+
+    - name: Install Helm
+      ansible.builtin.command: /tmp/get-helm.sh
+      args:
+        creates: /usr/local/bin/helm
+      when: not helm_binary.stat.exists
+
+    - name: Write kubeconfig for the ops user
+      ansible.builtin.command: >
+        aws eks update-kubeconfig --name {{ cluster_name }} --region {{ region }}
+      become_user: "{{ ops_user }}"
+      args:
+        creates: "/home/{{ ops_user }}/.kube/config"
+
+    - name: Harden SSH daemon (access is through SSM only)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^#?{{ item.key }}\\s"
+        line: "{{ item.key }} {{ item.value }}"
+      loop:
+        - { key: PasswordAuthentication, value: "no" }
+        - { key: PermitRootLogin, value: "no" }
+      notify: Restart sshd
+
+    - name: Set login banner
+      ansible.builtin.copy:
+        dest: /etc/motd
+        content: |
+          Incident Desk ops host. Managed by Ansible; manual changes are overwritten.
+          Cluster: {{ cluster_name }} ({{ region }})
+
+    - name: Verify cluster access
+      ansible.builtin.command: kubectl get nodes -o name
+      become_user: "{{ ops_user }}"
+      register: nodes
+      changed_when: false
+
+    - name: Show nodes
+      ansible.builtin.debug:
+        var: nodes.stdout_lines
+
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.systemd:
+        name: sshd
+        state: restarted

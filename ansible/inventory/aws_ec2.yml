@@ -1,0 +1,12 @@
+# Dynamic inventory: finds the ops host by tag, addresses it by instance ID for SSM.
+plugin: amazon.aws.aws_ec2
+regions:
+  - ap-south-1
+filters:
+  tag:Project: incident-desk
+  tag:Role: ops-host
+  instance-state-name: running
+hostnames:
+  - instance-id
+groups:
+  ops: true

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: incident-desk
+description: Incident tracking API with database migration and OpenSearch bootstrap hooks
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
