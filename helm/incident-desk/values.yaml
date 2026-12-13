@@ -1,0 +1,39 @@
+image:
+  repository: ""   # set by scripts/up.sh to the ECR repository URL
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+# Secret with keys DB_HOST, DB_NAME, DB_USER, DB_PASSWORD. Created by scripts/up.sh.
+database:
+  secretName: incident-desk-db
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+
+# Post-install Job that creates the Fluent Bit role mapping and the retention policy.
+opensearch:
+  enabled: false
+  endpoint: ""
+  fluentbitRoleArn: ""
+  retentionDays: 3
+  secretName: incident-desk-opensearch   # keys OS_USER, OS_PASSWORD

@@ -1,0 +1,155 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; font-family: "Segoe UI", Arial, sans-serif; color: #232f3e; }
+  #canvas { position: relative; width: 1700px; height: 1090px; background: #ffffff; }
+  .abs { position: absolute; }
+  h1 { position: absolute; left: 24px; top: 14px; margin: 0; font-size: 28px; font-weight: 700; }
+  .sub { position: absolute; left: 26px; top: 52px; font-size: 15px; color: #5f6b7a; }
+  .box { position: absolute; border-radius: 8px; }
+  .tag { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 600; padding: 4px 10px; color: #fff; border-radius: 6px 0 6px 0; white-space: nowrap; }
+  .aws { border: 2px solid #232f3e; }
+  .aws > .tag { background: #232f3e; }
+  .vpc { border: 2px solid #8c4fff; }
+  .vpc > .tag { background: #8c4fff; }
+  .public { border: 1.5px solid #7aa116; background: #f2f8ec; }
+  .public > .tag { background: #7aa116; }
+  .private { border: 1.5px solid #00a4a6; background: #eaf7f8; }
+  .private > .tag { background: #00a4a6; }
+  .eks { border: 2px dashed #ed7100; background: #fffaf3; }
+  .eks > .tag { background: #ed7100; }
+  .ns { border: 1.5px solid #326ce5; background: #f1f5fe; }
+  .ns > .tag { background: #326ce5; font-weight: 500; }
+  .dev { border: 2px solid #5f6b7a; background: #f7f8fa; }
+  .dev > .tag { background: #5f6b7a; }
+  .legend { border: 1.5px solid #c6cbd3; background: #fbfbfc; padding: 34px 14px 10px 14px; font-size: 13.5px; line-height: 1.45; }
+  .legend > .tag { background: #8792a2; }
+  .legend b { color: #c7511f; }
+  .node { position: absolute; width: 150px; text-align: center; font-size: 12.5px; line-height: 1.25; }
+  .node img { width: 62px; height: 62px; display: block; margin: 0 auto 5px auto; }
+  .node.small img { width: 46px; height: 46px; }
+  .node b { font-size: 13px; }
+  .node span { color: #4a5565; }
+  .tool { position: absolute; width: 112px; text-align: center; font-size: 12.5px; }
+  .tool img { width: 44px; height: 44px; display: block; margin: 0 auto 4px auto; object-fit: contain; }
+  .cmd { position: absolute; font-family: Consolas, monospace; font-size: 14px; background: #232f3e; color: #9fe870; padding: 6px 10px; border-radius: 5px; }
+  .lbl { position: absolute; font-size: 12px; background: #ffffff; padding: 1px 5px; border-radius: 3px; color: #232f3e; border: 1px solid #d5dbe3; white-space: nowrap; }
+  svg { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <h1>Incident Desk: AWS architecture</h1>
+  <div class="sub">FastAPI + PostgreSQL on Amazon EKS, Fluent Bit to OpenSearch logging, Ansible-managed ops host. 50 resources in Terraform, about $0.49/hour, built to tear down.</div>
+
+  <!-- Developer workstation -->
+  <div class="box dev" style="left:20px; top:100px; width:262px; height:430px;"><div class="tag">Developer workstation</div></div>
+  <div class="cmd" style="left:42px; top:142px;">scripts/up.sh</div>
+  <div class="cmd" style="left:162px; top:142px; color:#ff9b9b;">down.sh</div>
+  <div class="tool" style="left:30px; top:196px;"><img src="icons/terraform.png">Terraform<br><span style="color:#5f6b7a">infrastructure</span></div>
+  <div class="tool" style="left:150px; top:196px;"><img src="icons/docker.png">Docker<br><span style="color:#5f6b7a">build + push</span></div>
+  <div class="tool" style="left:30px; top:300px;"><img src="icons/helm.png">Helm<br><span style="color:#5f6b7a">releases + hooks</span></div>
+  <div class="tool" style="left:150px; top:300px;"><img src="icons/ansible.png">Ansible<br><span style="color:#5f6b7a">in a container</span></div>
+  <div class="tool" style="left:30px; top:404px;"><img src="icons/python.png">Python<br><span style="color:#5f6b7a">cost_guard</span></div>
+  <div class="tool" style="left:150px; top:404px;"><img src="icons/python.png">Python<br><span style="color:#5f6b7a">orphan_scan</span></div>
+
+  <!-- Users -->
+  <div class="node" style="left:60px; top:566px;"><img src="icons/users.png"><b>API clients</b></div>
+
+  <!-- Legend -->
+  <div class="box legend" style="left:20px; top:690px; width:262px; height:380px;"><div class="tag">Flows</div>
+    <b>1</b> <code>up.sh</code> checks quota and credits, then Terraform builds VPC, EKS, RDS, OpenSearch, ops host.<br>
+    <b>2</b> Docker image is pushed to ECR; nodes pull it.<br>
+    <b>3</b> Helm runs the Alembic migration as a pre-upgrade hook, then rolls the API.<br>
+    <b>4</b> Requests: ALB to pod IPs to RDS.<br>
+    <b>5</b> Logs: JSON on stdout, Fluent Bit, SigV4-signed writes to OpenSearch (IRSA role).<br>
+    <b>6</b> Ansible configures the ops host over SSM. No SSH, no public IP.<br>
+    <b>7</b> <code>down.sh</code> removes it all and scans for leftovers.
+  </div>
+
+  <!-- AWS cloud -->
+  <div class="box aws" style="left:310px; top:90px; width:1372px; height:984px;"><div class="tag">AWS Cloud · ap-south-1 (Mumbai)</div></div>
+
+  <!-- Regional services -->
+  <div class="node" style="left:1488px; top:150px;"><img src="icons/ecr.png"><b>Amazon ECR</b><br><span>API image, immutable tags</span></div>
+  <div class="node" style="left:1488px; top:330px;"><img src="icons/s3.png"><b>Amazon S3</b><br><span>Terraform state + lock</span></div>
+  <div class="node" style="left:1488px; top:510px;"><img src="icons/iam.png"><b>IAM roles (IRSA)</b><br><span>Fluent Bit, LB controller</span></div>
+  <div class="node" style="left:1488px; top:690px;"><img src="icons/ssm.png"><b>Systems Manager</b><br><span>Session Manager, Run Command</span></div>
+
+  <!-- VPC -->
+  <div class="box vpc" style="left:338px; top:136px; width:1130px; height:892px;"><div class="tag">VPC 10.20.0.0/16 · 2 Availability Zones</div></div>
+
+  <div class="box public" style="left:366px; top:186px; width:1074px; height:176px;"><div class="tag">Public subnets · 10.20.0.0/24, 10.20.1.0/24</div></div>
+  <div class="node" style="left:400px; top:228px;"><img src="icons/igw.png"><b>Internet gateway</b></div>
+  <div class="node" style="left:625px; top:228px; width:280px;"><img src="icons/alb.png"><b>Application Load Balancer</b><br><span>created by the in-cluster controller</span></div>
+  <div class="node" style="left:1210px; top:228px;"><img src="icons/nat.png"><b>NAT gateway</b><br><span>single, for cost</span></div>
+
+  <div class="box private" style="left:366px; top:388px; width:1074px; height:618px;"><div class="tag">Private subnets · 10.20.10.0/24, 10.20.11.0/24</div></div>
+
+  <!-- EKS -->
+  <div class="box eks" style="left:396px; top:436px; width:640px; height:372px;"><div class="tag">Amazon EKS 1.37 · managed node group, 2 × m7i-flex.large</div></div>
+  <img class="abs" src="icons/eks.png" style="left:978px; top:444px; width:46px; height:46px;">
+
+  <div class="box ns" style="left:414px; top:498px; width:372px; height:294px;"><div class="tag">namespace: app</div></div>
+  <div class="node small" style="left:484px; top:540px;"><img src="icons/deploy.png"><b>incident-desk-api</b><br><span>FastAPI, 2 to 4 pods</span></div>
+  <div class="node small" style="left:636px; top:540px;"><img src="icons/hpa.png"><b>HPA + PDB</b><br><span>CPU 70%</span></div>
+  <div class="node small" style="left:454px; top:670px;"><img src="icons/job.png"><b>migrate Job</b><br><span>Alembic, pre-upgrade hook</span></div>
+  <div class="node small" style="left:626px; top:670px;"><img src="icons/job.png"><b>os-bootstrap Job</b><br><span>role mapping + retention</span></div>
+
+  <div class="box ns" style="left:804px; top:498px; width:214px; height:138px;"><div class="tag">namespace: logging</div></div>
+  <div class="node small" style="left:836px; top:534px;"><img src="icons/fluentbit.png"><b>Fluent Bit</b><br><span>DaemonSet</span></div>
+
+  <div class="box ns" style="left:804px; top:654px; width:214px; height:138px;"><div class="tag">kube-system</div></div>
+  <div class="node small" style="left:836px; top:688px;"><img src="icons/ing.png"><b>LB controller</b><br><span>CoreDNS, metrics-server</span></div>
+
+  <!-- Data services -->
+  <div class="node" style="left:1180px; top:446px; width:200px;"><img src="icons/rds.png"><b>Amazon RDS for PostgreSQL 18</b><br><span>db.t4g.micro, single-AZ</span></div>
+  <div class="node" style="left:1180px; top:650px; width:200px;"><img src="icons/opensearch.png"><b>Amazon OpenSearch Service 2.19</b><br><span>t3.small.search, fine-grained access control, Dashboards</span></div>
+
+  <!-- Ops host -->
+  <div class="node" style="left:640px; top:862px; width:260px;"><img src="icons/ec2.png"><b>Ops host · EC2 t3.small</b><br><span>no public IP, no SSH key, no inbound rules<br>kubectl, helm, docker, psql</span></div>
+
+  <svg width="1700" height="1090">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#232f3e"/></marker>
+      <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8792a2"/></marker>
+    </defs>
+    <g fill="none" stroke="#232f3e" stroke-width="2" marker-end="url(#a)">
+      <!-- clients -> IGW -> ALB -->
+      <polyline points="172,596 296,596 296,259 440,259"/>
+      <polyline points="512,259 730,259"/>
+      <!-- ALB -> API pods -->
+      <polyline points="765,340 765,470 559,470 559,536"/>
+      <!-- EKS -> RDS -->
+      <polyline points="1036,478 1244,478"/>
+      <!-- Fluent Bit -> OpenSearch -->
+      <polyline points="1018,566 1100,566 1100,682 1244,682"/>
+      <!-- ops host -> EKS -->
+      <polyline points="770,858 770,812"/>
+    </g>
+    <g fill="none" stroke="#8792a2" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)">
+      <!-- developer -> AWS -->
+      <polyline points="282,300 306,300"/>
+      <!-- nodes -> NAT (egress) -->
+      <polyline points="1000,436 1000,410 1285,410 1285,338"/>
+      <!-- SSM -> ops host -->
+      <polyline points="1500,722 1478,722 1478,1048 770,1048 770,986"/>
+      <!-- ECR -> EKS image pull -->
+      <polyline points="1530,182 1454,182 1454,422 930,422 930,434"/>
+    </g>
+  </svg>
+
+  <div class="lbl" style="left:186px; top:586px;">HTTP</div>
+  <div class="lbl" style="left:618px; top:460px;">target type: ip</div>
+  <div class="lbl" style="left:1090px; top:468px;">TCP 5432</div>
+  <div class="lbl" style="left:1056px; top:604px;">HTTPS 443, SigV4</div>
+  <div class="lbl" style="left:1092px; top:400px;">egress</div>
+  <div class="lbl" style="left:1040px; top:1038px;">SSM: Ansible + Run Command</div>
+  <div class="lbl" style="left:782px; top:824px;">kubectl / helm</div>
+  <div class="lbl" style="left:1352px; top:172px;">image pull</div>
+</div>
+</body>
+</html>
